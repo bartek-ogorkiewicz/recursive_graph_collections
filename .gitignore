@@ -15,3 +15,4 @@ Makefile
 .vscode/
 *.swp
 *.dSYM/
+ex/
