@@ -8,9 +8,10 @@ namespace {
     using Level = ssize_t;
     constexpr Level level_max = LEVEL_MAX;
     static_assert(level_max > 0, "LEVEL_MAX musi byc dodatnie");
-}
+} // namespace
 
 namespace cxx {
+    // Kolekcje
     long rgc_new_collection() {
 
     }
@@ -19,6 +20,7 @@ namespace cxx {
 
     }
 
+    // Grafy
     bool rgc_new_graph(long id, char const *name, int n) {
 
     }
@@ -27,6 +29,7 @@ namespace cxx {
 
     }
 
+    // Wierzchołki
     int rgc_graph_new_node(long id, char const *name) {
 
     }
@@ -35,6 +38,7 @@ namespace cxx {
 
     }
 
+    // Krawędzie
     bool rgc_graph_add_edge(long id, char const *name, int x, int y) {
 
     }
@@ -43,6 +47,7 @@ namespace cxx {
 
     }
 
+    // Przeglądanie grafów, wierzchołków i krawędzi
     char const *rgc_first_graph(long id) {
 
     }
@@ -67,12 +72,14 @@ namespace cxx {
 
     }
 
+    // Zastępowanie krawędzi grafem
     bool rgc_replace_edge(long id, char const *result_name,
                           char const *recipient_name, int w_1, int w_2,
                           char const *donor_name, int v_1, int v_2) {
 
     }
 
+    // Poziomy
     ssize_t rgc_edge_level(long id, char const *name, int x, int y) {
 
     }
@@ -85,6 +92,7 @@ namespace cxx {
 
     }
 
+    // Liczności
     ssize_t rgc_count_nodes(long id, char const *name) {
 
     }
@@ -96,4 +104,4 @@ namespace cxx {
     ssize_t rgc_size(long id) {
 
     }
-}
+} // namespace cxx
