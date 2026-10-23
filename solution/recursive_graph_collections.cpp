@@ -6,8 +6,8 @@
 
 namespace {
     using Level = ssize_t;
-    constexpr Level level_max = LEVEL_MAX;
-    static_assert(level_max > 0, "LEVEL_MAX musi byc dodatnie");
+    constexpr Level max_level = LEVEL_MAX - 1;
+    static_assert(max_level >= 0, "LEVEL_MAX musi byc dodatnie");
 } // namespace
 
 namespace cxx {
@@ -89,7 +89,7 @@ namespace cxx {
     }
 
     ssize_t rgc_max_level() {
-
+        return max_level;
     }
 
     // Liczności
