@@ -1,19 +1,58 @@
 #include "recursive_graph_collections.h"
 
+#include <sys/types.h>
+#include <climits>
+#include <string>
+#include <utility>
+#include <map>
+#include <unordered_map>
+#include <set>
+
 #ifndef LEVEL_MAX
 #define LEVEL_MAX 4
 #endif
 
+static_assert(LEVEL_MAX > 0, "LEVEL_MAX must be a positive integer.");
+
 namespace {
+    using std::string;
+    using std::pair;
+    using std::map;
+    using std::unordered_map;
+    using std::multiset;
+
     using Level = ssize_t;
-    constexpr Level max_level = LEVEL_MAX - 1;
-    static_assert(max_level >= 0, "LEVEL_MAX must be positive");
+    using Levels = multiset<Level>;
+
+    using Node = int;
+    using Neighbors = map<Node, Level>;
+    using Nodes = map<Node, Neighbors>;
+
+    using Graph = pair<Nodes, Levels>;
+    using GraphName = string;
+
+    using Collection = map<GraphName, Graph>;
+    using CollectionId = long;
+    using Collections = unordered_map<CollectionId, Collection>;
+
+    constexpr Level MAX_EDGE_LEVEL = static_cast<Level>(LEVEL_MAX) - 1;
+
+    Collections& collections() {
+        static Collections c;
+        return c;
+    }
 }
 
 namespace cxx {
     // Collections
     long rgc_new_collection() {
-
+        static CollectionId collection_id = -1;
+        if (collection_id == LONG_MAX) {
+            return -1;
+        }
+        collection_id++;
+        collections().emplace(collection_id, Collection());
+        return collection_id;
     }
 
     void rgc_delete_collection(long id) {
@@ -89,7 +128,7 @@ namespace cxx {
     }
 
     ssize_t rgc_max_level() {
-        return max_level;
+        return MAX_EDGE_LEVEL;
     }
 
     // Counts
