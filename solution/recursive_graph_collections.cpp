@@ -264,7 +264,7 @@ namespace cxx {
             return nullptr;
         }
 
-        if (!(*collection).contains(name)) {
+        if (!find_graph(collection, name)) {
             return nullptr;
         }
 
