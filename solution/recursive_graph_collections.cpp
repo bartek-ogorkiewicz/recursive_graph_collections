@@ -8,6 +8,7 @@
 #include <map>
 #include <unordered_map>
 #include <set>
+#include <algorithm>
 
 #ifndef LEVEL_MAX
 #define LEVEL_MAX 4
@@ -25,6 +26,7 @@ namespace {
     using std::unordered_map;
     using std::set;
     using std::multiset;
+    using std::max;
 
     using Level = ssize_t;
     using Levels = multiset<Level>;
@@ -41,7 +43,10 @@ namespace {
     using CollectionId = long;
     using Collections = unordered_map<CollectionId, Collection>;
 
+    using NodeMapping = unordered_map<Node, Node>;
+
     constexpr Level MAX_EDGE_LEVEL = static_cast<Level>(LEVEL_MAX) - 1;
+    constexpr Level ADDED_EDGE_LEVEL = 0;
 
     Collections& collections() {
         static Collections c;
@@ -58,6 +63,11 @@ namespace {
 
     AvailableNodes& available_nodes(Graph* graph) {
         return get<AvailableNodes>(*graph);
+    }
+
+    // Level of a graph: the highest level among its edges, or 0 if it has none.
+    Level graph_level(Graph* graph) {
+        return levels(graph).empty() ? 0 : *levels(graph).rbegin();
     }
 
     bool is_graph_name_valid(char const *name) {
@@ -94,6 +104,55 @@ namespace {
     Neighbours* find_node(CollectionId id, char const *name, Node node) {
         Graph* graph = find_graph(id, name);
         return find_node(graph, node);
+    }
+
+    Node add_node(Graph *graph) {
+        Node new_node;
+        if (!available_nodes(graph).empty()) {
+            new_node = *available_nodes(graph).begin();
+            available_nodes(graph).erase(available_nodes(graph).begin());
+        }
+        else if (!nodes(graph).empty()) {
+            new_node = nodes(graph).rbegin()->first + 1;
+        }
+        else {
+            new_node = 0;
+        }
+        nodes(graph).try_emplace(new_node);
+        return new_node;
+    }
+
+    bool add_edge(Graph *graph, Node x, Node y, Level level) {
+        Neighbours *neighbours_x = find_node(graph, x);
+        Neighbours *neighbours_y = find_node(graph, y);
+        if (!neighbours_x || !neighbours_y || x == y) {
+            return false;
+        }
+
+        if (!neighbours_x->try_emplace(y, level).second) {
+            return false;
+        }
+        neighbours_y->try_emplace(x, level);
+        levels(graph).insert(level);
+        return true;
+    }
+
+    bool remove_edge(Graph *graph, Node x, Node y) {
+        Neighbours *neighbours_x = find_node(graph, x);
+        Neighbours *neighbours_y = find_node(graph, y);
+        if (!neighbours_x || !neighbours_y) {
+            return false;
+        }
+
+        auto it = neighbours_x->find(y);
+        if (it == neighbours_x->end()) {
+            return false;
+        }
+
+        levels(graph).erase(levels(graph).find(it->second));
+        neighbours_x->erase(it);
+        neighbours_y->erase(x);
+        return true;
     }
 }
 
@@ -145,19 +204,7 @@ namespace cxx {
         if (!graph || nodes(graph).size() == INT_MAX) {
             return -1;
         }
-        Node new_node;
-        if (!available_nodes(graph).empty()) {
-            new_node = *available_nodes(graph).begin();
-            available_nodes(graph).erase(available_nodes(graph).begin());
-        }
-        else if (!nodes(graph).empty()) {
-            new_node = nodes(graph).rbegin()->first + 1;
-        }
-        else {
-            new_node = 0;
-        }
-        nodes(graph).try_emplace(new_node);
-        return new_node;
+        return add_node(graph);
     }
 
     bool rgc_graph_delete_node(long id, char const *name, int x) {
@@ -189,38 +236,11 @@ namespace cxx {
 
     // Edges
     bool rgc_graph_add_edge(long id, char const *name, int x, int y) {
-        Graph *graph = find_graph(id, name);
-        Neighbours *neighbours_x = find_node(graph, x);
-        Neighbours *neighbours_y = find_node(graph, y);
-        if (!neighbours_x || !neighbours_y || x == y) {
-            return false;
-        }
-
-        if (!neighbours_x->try_emplace(y, 0).second) {
-            return false;
-        }
-        neighbours_y->try_emplace(x, 0);
-        levels(graph).insert(0);
-        return true;
+        return add_edge(find_graph(id, name), x, y, ADDED_EDGE_LEVEL);
     }
 
     bool rgc_graph_delete_edge(long id, char const *name, int x, int y) {
-        Graph *graph = find_graph(id, name);
-        Neighbours *neighbours_x = find_node(graph, x);
-        Neighbours *neighbours_y = find_node(graph, y);
-        if (!neighbours_x || !neighbours_y) {
-            return false;
-        }
-
-        auto it = neighbours_x->find(y);
-        if (it == neighbours_x->end()) {
-            return false;
-        }
-
-        levels(graph).erase(levels(graph).find(it->second));
-        neighbours_x->erase(it);
-        neighbours_y->erase(x);
-        return true;
+        return remove_edge(find_graph(id, name), x, y);
     }
 
     // Traversal of graphs, nodes and edges
@@ -282,6 +302,74 @@ namespace cxx {
     bool rgc_replace_edge(long id, char const *result_name,
                           char const *recipient_name, int w_1, int w_2,
                           char const *donor_name, int v_1, int v_2) {
+        Collection *collection = find_collection(id);
+        if (!collection) {
+            return false;
+        }
+
+        if (!is_graph_name_valid(result_name) ||
+            find_graph(collection, result_name)) {
+            return false;
+        }
+
+        Graph *recipient = find_graph(collection, recipient_name);
+        Graph *donor = find_graph(collection, donor_name);
+        if (!recipient || !donor) {
+            return false;
+        }
+
+        Neighbours *recipient_w_1 = find_node(recipient, w_1);
+        if (!recipient_w_1) {
+            return false;
+        }
+        auto edge = recipient_w_1->find(w_2);
+        if (edge == recipient_w_1->end()) {
+            return false;
+        }
+
+        Neighbours *donor_v_1 = find_node(donor, v_1);
+        Neighbours *donor_v_2 = find_node(donor, v_2);
+        if (!donor_v_1 || !donor_v_2 || v_1 == v_2) {
+            return false;
+        }
+
+        Level new_level = max(graph_level(donor), edge->second) + 1;
+        if (!levels(donor).empty() && new_level > MAX_EDGE_LEVEL) {
+            return false;
+        }
+
+        if (nodes(recipient).size() + nodes(donor).size() - 2 >
+            static_cast<size_t>(INT_MAX)) {
+            return false;
+        }
+
+        auto [it, inserted] = collection->try_emplace(result_name, *recipient);
+        Graph *result = &it->second;
+
+        remove_edge(result, w_1, w_2);
+
+        NodeMapping donor_to_result;
+        donor_to_result.emplace(v_1, w_1);
+        donor_to_result.emplace(v_2, w_2);
+        for (auto const& [donor_node, donor_neighbours] : nodes(donor)) {
+            if (donor_node == v_1 || donor_node == v_2) {
+                continue;
+            }
+            donor_to_result.emplace(donor_node, add_node(result));
+        }
+
+        for (auto const& [donor_node, donor_neighbours] : nodes(donor)) {
+            for (auto const& [donor_neighbour, donor_level] : donor_neighbours) {
+                if (donor_node > donor_neighbour) {
+                    continue;
+                }
+                add_edge(result, donor_to_result.find(donor_node)->second,
+                         donor_to_result.find(donor_neighbour)->second,
+                         new_level);
+            }
+        }
+
+        return true;
     }
 
     // Levels
@@ -300,7 +388,7 @@ namespace cxx {
         if (!graph) {
             return -1;
         }
-        return levels(graph).empty() ? 0 : *(levels(graph).rbegin());
+        return graph_level(graph);
     }
 
     ssize_t rgc_max_level() {
