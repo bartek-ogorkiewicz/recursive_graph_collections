@@ -16,3 +16,5 @@ Makefile
 *.swp
 *.dSYM/
 ex/
+tests/recursive_graph_collections_example_1
+tests/recursive_graph_collections_example_2_*
