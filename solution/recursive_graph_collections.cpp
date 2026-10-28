@@ -53,19 +53,23 @@ namespace {
         return c;
     }
 
+    // Requires graph to be non-null.
     Nodes& nodes(Graph* graph) {
         return get<Nodes>(*graph);
     }
 
+    // Requires graph to be non-null.
     Levels& levels(Graph* graph) {
         return get<Levels>(*graph);
     }
 
+    // Requires graph to be non-null.
     AvailableNodes& available_nodes(Graph* graph) {
         return get<AvailableNodes>(*graph);
     }
 
-    // Level of a graph: the highest level among its edges, or 0 if it has none.
+    // Level of a graph is the highest level among its edges, or 0 if it has none.
+    // Requires graph to be non-null.
     Level graph_level(Graph* graph) {
         return levels(graph).empty() ? 0 : *levels(graph).rbegin();
     }
@@ -106,11 +110,13 @@ namespace {
         return find_node(graph, node);
     }
 
+    // Requires graph to be non-null.
     Node add_node(Graph *graph) {
         Node new_node;
         if (!available_nodes(graph).empty()) {
-            new_node = *available_nodes(graph).begin();
-            available_nodes(graph).erase(available_nodes(graph).begin());
+            auto it = available_nodes(graph).begin();
+            new_node = *it;
+            available_nodes(graph).erase(it);
         }
         else if (!nodes(graph).empty()) {
             new_node = nodes(graph).rbegin()->first + 1;
@@ -258,6 +264,10 @@ namespace cxx {
             return nullptr;
         }
 
+        if (!(*collection).contains(name)) {
+            return nullptr;
+        }
+
         auto it = collection->upper_bound(name);
         return it != collection->end() ? it->first.c_str() : nullptr;
     }
@@ -333,6 +343,7 @@ namespace cxx {
             return false;
         }
 
+        // Level of the graph will not change if the donor graph has no edges.
         Level new_level = max(graph_level(donor), edge->second) + 1;
         if (!levels(donor).empty() && new_level > MAX_EDGE_LEVEL) {
             return false;
