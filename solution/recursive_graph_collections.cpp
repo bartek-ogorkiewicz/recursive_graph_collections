@@ -349,13 +349,13 @@ namespace cxx {
         remove_edge(result, w_1, w_2);
 
         NodeMapping donor_to_result;
-        donor_to_result.emplace(v_1, w_1);
-        donor_to_result.emplace(v_2, w_2);
+        donor_to_result.try_emplace(v_1, w_1);
+        donor_to_result.try_emplace(v_2, w_2);
         for (auto const& [donor_node, donor_neighbours] : nodes(donor)) {
             if (donor_node == v_1 || donor_node == v_2) {
                 continue;
             }
-            donor_to_result.emplace(donor_node, add_node(result));
+            donor_to_result.try_emplace(donor_node, add_node(result));
         }
 
         for (auto const& [donor_node, donor_neighbours] : nodes(donor)) {
