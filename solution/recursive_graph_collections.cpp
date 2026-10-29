@@ -38,8 +38,8 @@ namespace {
     // Every edge is stored at both of its ends.
     using Neighbours = map<Node, Level>;
     using Nodes = map<Node, Neighbours>;
-    // Numbers smaller than the largest node number that are not used by any
-    // node. Allows finding the smallest free number without scanning.
+    // Unused node numbers smaller than the largest existing node number.
+    // Allows finding the smallest free number without scanning.
     using AvailableNodes = set<Node>;
 
     using Graph = tuple<Nodes, Levels, AvailableNodes>;
@@ -53,7 +53,6 @@ namespace {
     // Node of the donor -> corresponding node of the result of replacement.
     using NodeMapping = unordered_map<Node, Node>;
 
-    // Edge levels are numbered from 0 to LEVEL_MAX - 1.
     constexpr Level MAX_EDGE_LEVEL = static_cast<Level>(LEVEL_MAX) - 1;
     constexpr Level ADDED_EDGE_LEVEL = 0;
     constexpr Level EMPTY_GRAPH_LEVEL = 0;
@@ -67,22 +66,22 @@ namespace {
         return all_collections;
     }
 
-    // Accessors to the parts of a graph. Require graph to be non-null.
-    Nodes &nodes(Graph *graph) {
-        return get<Nodes>(*graph);
+    // Accessors to the parts of a graph.
+    Nodes &nodes(Graph &graph) {
+        return get<Nodes>(graph);
     }
 
-    Levels &levels(Graph *graph) {
-        return get<Levels>(*graph);
+    Levels &levels(Graph &graph) {
+        return get<Levels>(graph);
     }
 
-    AvailableNodes &available_nodes(Graph *graph) {
-        return get<AvailableNodes>(*graph);
+    AvailableNodes &available_nodes(Graph &graph) {
+        return get<AvailableNodes>(graph);
     }
 
     // Highest level among the edges of the graph, or EMPTY_GRAPH_LEVEL if it
-    // has no edges. Requires graph to be non-null.
-    Level graph_level(Graph *graph) {
+    // has no edges.
+    Level graph_level(Graph &graph) {
         return levels(graph).empty() ? EMPTY_GRAPH_LEVEL
                                      : *levels(graph).rbegin();
     }
@@ -117,8 +116,8 @@ namespace {
         if (!graph) {
             return nullptr;
         }
-        auto it = nodes(graph).find(node);
-        return it != nodes(graph).end() ? &it->second : nullptr;
+        auto it = nodes(*graph).find(node);
+        return it != nodes(*graph).end() ? &it->second : nullptr;
     }
 
     Neighbours *find_node(CollectionId id, char const *name, Node node) {
@@ -126,10 +125,9 @@ namespace {
         return find_node(graph, node);
     }
 
-    // Adds an isolated node with the smallest number not used in the graph
-    // and returns that number. Requires graph to be non-null and to have
-    // fewer than INT_MAX nodes.
-    Node add_node(Graph *graph) {
+    // Adds an isolated node with the smallest number not used in the graph and
+    // returns that number. Requires graph to have fewer than INT_MAX nodes.
+    Node add_node(Graph &graph) {
         Node new_node;
         if (!available_nodes(graph).empty()) {
             auto smallest = available_nodes(graph).begin();
@@ -159,7 +157,7 @@ namespace {
             return false;
         }
         neighbours_y->try_emplace(x, level);
-        levels(graph).insert(level);
+        levels(*graph).insert(level);
         return true;
     }
 
@@ -178,7 +176,7 @@ namespace {
         }
 
         // Erasing by iterator removes only one of possibly many equal levels.
-        levels(graph).erase(levels(graph).find(edge_at_x->second));
+        levels(*graph).erase(levels(*graph).find(edge_at_x->second));
         neighbours_x->erase(edge_at_x);
         neighbours_y->erase(x);
         return true;
@@ -217,7 +215,7 @@ namespace cxx {
         // and every insertion takes constant time.
         Graph *graph = &it->second;
         for (Node node = FIRST_NODE; node < n; ++node) {
-            nodes(graph).try_emplace(nodes(graph).end(), node);
+            nodes(*graph).try_emplace(nodes(*graph).end(), node);
         }
 
         return true;
@@ -234,10 +232,10 @@ namespace cxx {
         Graph *graph = find_graph(id, name);
         // A new node gets the smallest unused number, which is at most the
         // number of nodes, so this limit keeps node numbers within int.
-        if (!graph || nodes(graph).size() == INT_MAX) {
+        if (!graph || nodes(*graph).size() >= static_cast<size_t>(INT_MAX)) {
             return -1;
         }
-        return add_node(graph);
+        return add_node(*graph);
     }
 
     bool rgc_graph_delete_node(long id, char const *name, int x) {
@@ -246,30 +244,32 @@ namespace cxx {
             return false;
         }
 
-        auto node = nodes(graph).find(x);
-        if (node == nodes(graph).end()) {
+        auto node = nodes(*graph).find(x);
+        if (node == nodes(*graph).end()) {
             return false;
         }
 
         for (auto const &[neighbour, level] : node->second) {
-            nodes(graph).at(neighbour).erase(x);
-            levels(graph).erase(levels(graph).find(level));
+            nodes(*graph).at(neighbour).erase(x);
+            levels(*graph).erase(levels(*graph).find(level));
         }
-        nodes(graph).erase(node);
+        nodes(*graph).erase(node);
 
         // Keep available_nodes equal to the unused numbers below the largest
         // node number.
-        AvailableNodes &available = available_nodes(graph);
-        if (nodes(graph).empty()) {
+        AvailableNodes &available = available_nodes(*graph);
+        if (nodes(*graph).empty()) {
             available.clear();
         }
-        else if (nodes(graph).rbegin()->first < x) {
-            Node new_max_node = nodes(graph).rbegin()->first;
-            available.erase(available.upper_bound(new_max_node),
-                            available.end());
-        }
         else {
-            available.insert(x);
+            Node new_max_node = nodes(*graph).rbegin()->first;
+            if (new_max_node < x) {
+                available.erase(available.upper_bound(new_max_node),
+                                available.end());
+            }
+            else {
+                available.insert(x);
+            }
         }
 
         return true;
@@ -303,10 +303,10 @@ namespace cxx {
 
     int rgc_first_node(long id, char const *name) {
         Graph *graph = find_graph(id, name);
-        if (!graph || nodes(graph).empty()) {
+        if (!graph || nodes(*graph).empty()) {
             return -1;
         }
-        return nodes(graph).begin()->first;
+        return nodes(*graph).begin()->first;
     }
 
     int rgc_next_node(long id, char const *name, int x) {
@@ -315,8 +315,8 @@ namespace cxx {
             return -1;
         }
 
-        auto it = nodes(graph).upper_bound(x);
-        return it != nodes(graph).end() ? it->first : -1;
+        auto it = nodes(*graph).upper_bound(x);
+        return it != nodes(*graph).end() ? it->first : -1;
     }
 
     int rgc_first_edge(long id, char const *name, int x) {
@@ -368,19 +368,19 @@ namespace cxx {
 
         // Every edge of the donor gets this level. If the donor has no edges,
         // no edge is added, so the limit does not apply.
-        Level new_level = max(graph_level(donor), edge->second) + 1;
-        if (!levels(donor).empty() && new_level > MAX_EDGE_LEVEL) {
+        Level new_level = max(graph_level(*donor), edge->second) + 1;
+        if (!levels(*donor).empty() && new_level > MAX_EDGE_LEVEL) {
             return false;
         }
 
         // v_1 and v_2 are identified with w_1 and w_2, so they do not add new
         // nodes. The donor has at least two nodes here.
-        if (nodes(recipient).size() + nodes(donor).size() - 2 >
+        if (nodes(*recipient).size() + nodes(*donor).size() - 2 >
             static_cast<size_t>(INT_MAX)) {
             return false;
         }
 
-        // The result starts as a copy of the recipient without the replaced
+        // The result starts as a deep copy of the recipient without the replaced
         // edge. If result_name is taken, try_emplace does not copy anything.
         auto [it, inserted] = collection->try_emplace(result_name, *recipient);
         if (!inserted) {
@@ -389,27 +389,29 @@ namespace cxx {
         Graph *result = &it->second;
         remove_edge(result, w_1, w_2);
 
-        // v_1 and v_2 become w_1 and w_2, every other donor node gets a new
-        // number in the result.
+        // Donor nodes are processed in increasing order.
         NodeMapping donor_to_result;
         donor_to_result.try_emplace(v_1, w_1);
         donor_to_result.try_emplace(v_2, w_2);
-        for (auto const &[donor_node, donor_neighbours] : nodes(donor)) {
+        for (auto const &[donor_node, donor_neighbours] : nodes(*donor)) {
             if (donor_node == v_1 || donor_node == v_2) {
                 continue;
             }
-            donor_to_result.try_emplace(donor_node, add_node(result));
+            donor_to_result.try_emplace(donor_node, add_node(*result));
         }
 
         // Every edge is stored at both of its ends, so it is copied only from
-        // the smaller one. It gets new_level instead of its level in the donor.
-        for (auto const &[donor_node, donor_neighbours] : nodes(donor)) {
+        // the greater node. It gets new_level instead of its level in the donor.
+        for (auto const &[donor_node, donor_neighbours] : nodes(*donor)) {
+            Node result_node = donor_to_result.at(donor_node);
+            // Neighbour nodes are processed in increasing order, so the first
+            // neighbour greater than donor_node stops the loop.
             for (auto const &[neighbour, level] : donor_neighbours) {
-                if (donor_node > neighbour) {
-                    continue;
+                if (donor_node < neighbour) {
+                    break;
                 }
-                add_edge(result, donor_to_result.at(donor_node),
-                         donor_to_result.at(neighbour), new_level);
+                add_edge(result, result_node, donor_to_result.at(neighbour),
+                         new_level);
             }
         }
 
@@ -431,7 +433,7 @@ namespace cxx {
         if (!graph) {
             return -1;
         }
-        return graph_level(graph);
+        return graph_level(*graph);
     }
 
     ssize_t rgc_max_level() {
@@ -443,7 +445,7 @@ namespace cxx {
         if (!graph) {
             return -1;
         }
-        return nodes(graph).size();
+        return nodes(*graph).size();
     }
 
     ssize_t rgc_count_edges(long id, char const *name) {
@@ -451,7 +453,7 @@ namespace cxx {
         if (!graph) {
             return -1;
         }
-        return levels(graph).size();
+        return levels(*graph).size();
     }
 
     ssize_t rgc_size(long id) {
