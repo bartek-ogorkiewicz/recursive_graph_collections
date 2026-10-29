@@ -297,12 +297,7 @@ namespace cxx {
             return nullptr;
         }
 
-        auto it = collection->find(name);
-        if (it == collection->end()) {
-            return nullptr;
-        }
-
-        ++it;
+        auto it = collection->upper_bound(name);
         return it != collection->end() ? it->first.c_str() : nullptr;
     }
 
@@ -346,18 +341,7 @@ namespace cxx {
                           char const *recipient_name, int w_1, int w_2,
                           char const *donor_name, int v_1, int v_2) {
         Collection *collection = find_collection(id);
-        if (!collection) {
-            return false;
-        }
-
-        if (!is_graph_name_valid(result_name)) {
-            return false;
-        }
-        // The result will be inserted at this position. Using it later as
-        // a hint avoids searching for result_name a second time.
-        auto result_position = collection->lower_bound(result_name);
-        if (result_position != collection->end() &&
-            result_position->first == result_name) {
+        if (!collection || !is_graph_name_valid(result_name)) {
             return false;
         }
 
@@ -397,9 +381,11 @@ namespace cxx {
         }
 
         // The result starts as a copy of the recipient without the replaced
-        // edge.
-        auto it = collection->emplace_hint(result_position, result_name,
-                                           *recipient);
+        // edge. If result_name is taken, try_emplace does not copy anything.
+        auto [it, inserted] = collection->try_emplace(result_name, *recipient);
+        if (!inserted) {
+            return false;
+        }
         Graph *result = &it->second;
         remove_edge(result, w_1, w_2);
 
