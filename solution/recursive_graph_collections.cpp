@@ -28,18 +28,19 @@ namespace {
     using std::multiset;
     using std::max;
 
-    // Signed, so that it matches ssize_t returned by the interface.
+    // Signed, so that it matches return type of functions in the interface.
     using Level = ssize_t;
-    // Levels of all edges of a graph, one element per edge.
+    // Level of each edge is stored in a multiset (one element per edge).
+    // Allows finding the graph level in constant time.
     using Levels = multiset<Level>;
 
     using Node = int;
-    // Neighbour of a node -> level of the edge between them.
-    // Every edge is stored at both of its ends.
+    // Represents the neighbours of a node and the levels of the edges to them.
+    // Each edge is stored twice, once at each of its ends.
     using Neighbours = map<Node, Level>;
     using Nodes = map<Node, Neighbours>;
-    // Unused node numbers smaller than the largest existing node number.
-    // Allows finding the smallest free number without scanning.
+    // Unused node numbers smaller than the largest node number in a graph.
+    // Allows finding the smallest free number in logarithmic time.
     using AvailableNodes = set<Node>;
 
     using Graph = tuple<Nodes, Levels, AvailableNodes>;
@@ -50,7 +51,8 @@ namespace {
     using CollectionId = long;
     using Collections = unordered_map<CollectionId, Collection>;
 
-    // Node of the donor -> corresponding node of the result of replacement.
+    // Used in rgc_replace_edge to map nodes of the donor graph to the
+    // corresponding nodes of the result graph.
     using NodeMapping = unordered_map<Node, Node>;
 
     constexpr Level MAX_EDGE_LEVEL = static_cast<Level>(LEVEL_MAX) - 1;
@@ -79,8 +81,8 @@ namespace {
         return get<AvailableNodes>(graph);
     }
 
-    // Highest level among the edges of the graph, or EMPTY_GRAPH_LEVEL if it
-    // has no edges.
+    // Graph level is the maximum level of its edges, or EMPTY_GRAPH_LEVEL
+    // if it has no edges.
     Level graph_level(Graph &graph) {
         return levels(graph).empty() ? EMPTY_GRAPH_LEVEL
                                      : *levels(graph).rbegin();
@@ -211,8 +213,8 @@ namespace cxx {
             return false;
         }
 
-        // Nodes are added in increasing order, so end() is the right hint
-        // and every insertion takes constant time.
+        // Because successive nodes are added in increasing order, the hint
+        // in try_emplace allows each node to be added in constant time.
         Graph *graph = &it->second;
         for (Node node = FIRST_NODE; node < n; ++node) {
             nodes(*graph).try_emplace(nodes(*graph).end(), node);
@@ -230,8 +232,9 @@ namespace cxx {
 
     int rgc_graph_new_node(long id, char const *name) {
         Graph *graph = find_graph(id, name);
-        // A new node gets the smallest unused number, which is at most the
-        // number of nodes, so this limit keeps node numbers within int.
+        // Because a new node gets the smallest number not used in the graph,
+        // it can be at most the number of existing nodes. Therefore, the
+        // condition guarantees that the new node number fits in an int.
         if (!graph || nodes(*graph).size() >= static_cast<size_t>(INT_MAX)) {
             return -1;
         }
@@ -249,14 +252,16 @@ namespace cxx {
             return false;
         }
 
+        // Each edge has to be removed from the neighbour's list before
+        // the node itself is removed.
         for (auto const &[neighbour, level] : node->second) {
             nodes(*graph).at(neighbour).erase(x);
             levels(*graph).erase(levels(*graph).find(level));
         }
         nodes(*graph).erase(node);
 
-        // Keep available_nodes equal to the unused numbers below the largest
-        // node number.
+        // Keeps available_nodes equal to the unused numbers below the largest
+        // node number remaining in the graph.
         AvailableNodes &available = available_nodes(*graph);
         if (nodes(*graph).empty()) {
             available.clear();
@@ -366,15 +371,17 @@ namespace cxx {
             return false;
         }
 
-        // Every edge of the donor gets this level. If the donor has no edges,
-        // no edge is added, so the limit does not apply.
+        // Edges of the donor are copied to the result with this level.
+        // If the donor has no edges, the level of the result graph cannot
+        // exceed MAX_EDGE_LEVEL, since no new edges are added.
         Level new_level = max(graph_level(*donor), edge->second) + 1;
         if (!levels(*donor).empty() && new_level > MAX_EDGE_LEVEL) {
             return false;
         }
 
         // v_1 and v_2 are identified with w_1 and w_2, so they do not add new
-        // nodes. The donor has at least two nodes here.
+        // nodes to the result graph. Previous checks guarantee that the donor
+        // has at least two nodes.
         if (nodes(*recipient).size() + nodes(*donor).size() - 2 >
             static_cast<size_t>(INT_MAX)) {
             return false;
