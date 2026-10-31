@@ -18,3 +18,5 @@ Makefile
 ex/
 tests/recursive_graph_collections_example_1
 tests/recursive_graph_collections_example_2_*
+build/
+tests/claude_test.cpp
